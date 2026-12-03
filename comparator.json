@@ -1,0 +1,17 @@
+{
+  "challenge_module": "Challenge",
+  "solution_module": "Solution",
+  "theorem_names": [
+    "OeisA257401.quarterTurnDiameter_asymptotic",
+    "OeisA257401.oeis_a257401",
+    "OeisA257401.quarterTurnDiameter_div_diameter_tendsto_one",
+    "OeisA257401.supercubeDiameter_asymptotic",
+    "OeisA257401.supercubeQTDiameter_asymptotic"
+  ],
+  "permitted_axioms": [
+    "propext",
+    "Quot.sound",
+    "Classical.choice"
+  ],
+  "enable_nanoda": true
+}

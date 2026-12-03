@@ -1,0 +1,972 @@
+\documentclass[11pt,reqno]{amsart}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[expansion=false]{microtype}
+\usepackage[margin=1.1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage[hidelinks,bookmarks=false]{hyperref}
+
+\raggedbottom
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\N}{\mathbb{N}}
+\newcommand{\leandecl}[2]{\texttt{#1} (\texttt{\#L#2})}
+
+\title[The Exact Asymptotic Diameter of the $n \times n \times n$ Rubik's Cube]{The Exact Asymptotic Diameter of the $n \times n \times n$ Rubik's Cube}
+
+\author{Shubham Milind Phal}
+\author{Gemini (Google DeepMind)}
+
+\subjclass[2020]{Primary 20B25, 05C12; Secondary 60J10, 68R05, 20F05}
+\keywords{Rubik's cube, God's number, Cayley diameter, slice turn metric, quarter-turn metric, supercube, telescoping conjugation stream, Doeblin minorization, Paley--Zygmund inequality}
+
+\begin{document}
+
+\begin{abstract}
+We determine the exact leading constant in the asymptotic worst-case solution length
+(God's number) of the $n \times n \times n$ Rubik's cube in the slice turn metric, proving
+that
+\[
+  \lim_{n \to \infty} \frac{\mathrm{diam}(n)\log n}{n^2}
+  = \frac{1}{4}\log\!\left(\frac{24!}{(4!)^6}\right)
+  \approx 8.9291016040
+\]
+(equivalently, $\mathrm{diam}(n) = (\frac{1}{4}\log_2(24!/(4!)^6) + o(1))\,n^2/\log_2 n$
+with constant $\approx 12.8819706037$). This resolves the exact-constant problem arising
+from the $\Theta(n^2/\log n)$ theorem of Demaine, Demaine, Eisenstat, Lubiw, and Winslow
+(2011), confirms the conjecture of Whitmore (2021, OEIS A257401), and closes to $1 + o(1)$
+the factor-$2.37$ bound ($30.5\,n^2/\log_2 n$) of Mrzyglocki, Rokicki, Perroni-Scharf, and
+Demaine (2026). The same method establishes the identical asymptotic constant in the strict
+quarter-turn slice metric (cf.\ OEIS A256573), yielding
+$\mathrm{diam}_{\mathrm{QT}}(n)/\mathrm{diam}(n) \to 1$, and determines the exact
+asymptotic Cayley diameter of the full exterior-sticker permutation group (the
+$n \times n \times n$ supercube) in both half-turn and quarter-turn slice metrics as
+$(\frac{1}{4}\log(24!/2) + o(1))\,n^2/\log n$, with constant $\approx 13.5228955544$
+($\approx 19.5094143548$ in base~$2$). The proof combines a twelve-pass balanced
+quarter-turn telescoping conjugation stream across disjoint row and column strips, pure
+Niklas three-cycle generation of $G_0 = A_{24} \times A_{24}$, uniform gap-independent
+coupled Doeblin minorization on $G_0 \times G_0$, an amplified Paley--Zygmund product
+product covering code reaching the Shannon rate, functorial $O(n)$ layer projections, and
+binary divide-and-conquer over interior depths. All proofs are formalized in Lean~4 over
+two basic Mathlib imports.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}\label{sec:intro}
+
+\subsection{Historical background and problem statement}
+Let $\mathrm{diam}(n)$ denote the worst-case number of moves needed to solve any reachable
+configuration of the $n \times n \times n$ Rubik's cube---commonly known as \emph{God's
+number}---in the half-turn \emph{slice turn metric} (STM), where a single move rotates any
+one of the $3 n$ axis-orthogonal slices by $90^\circ$, $180^\circ$, or $270^\circ$, and a
+state is solved when each of the six faces is monochromatic with six distinct
+colors~\cite{DDELW11,MRPD26,Sin81,WW15}. Exact diameters are known only for $n \le 3$:
+$\mathrm{diam}(1) = 0$, $\mathrm{diam}(2) = 11$ ($14$ in quarter-turns), and the
+celebrated computation of Rokicki, Kociemba, Davidson, and
+Dethridge~\cite{RKDD13,RKDD14} proved that God's number for the $3 \times 3 \times 3$ cube
+in the outer-face metric is $20$ in half-turns and $26$ in quarter-turns (recorded in OEIS
+A257401~\cite{WW15} and A256573~\cite{Woo15}; for $n = 3$, counting inner middle-slice
+turns as single moves lowers the worst-case distance relative to the outer-face metric).
+Computing an instance-optimal solution for a given configuration of the
+$n \times n \times n$ cube is NP-complete, as proved by Demaine, Eisenstat, and
+Rudoy~\cite{DER18}.
+
+For growing $n$, Demaine, Demaine, Eisenstat, Lubiw, and Winslow~\cite{DDELW11} proved that
+$\mathrm{diam}(n) = \Theta(n^2/\log n)$ in the slice turn metric. Throughout, $\log$ denotes
+the natural logarithm and $\log_2$ the base-$2$ logarithm; since
+$\log K / \log n = \log_2 K / \log_2 n$, an asymptotic $\mathrm{diam}(n) \sim c_e\,n^2/\log n$
+is equivalent to $\mathrm{diam}(n) \sim c_2\,n^2/\log_2 n$ with $c_2 = c_e / \log 2$. The
+counting lower bound in~\cite{DDELW11} (see also Salkinder~\cite{Sal21} and
+Hirata~\cite{Hir24a,Hir24b} for finite-$n$ bounds and heuristics, and
+Babai--Hetyei~\cite{BH92} and Babai--Seress~\cite{BS88} for Cayley diameters of symmetric
+groups) arises from the
+$P_n := (\lfloor n/2 \rfloor - 1)(\lfloor n/2 \rfloor - 2) = n^2/4 - O(n)$ pairwise
+disjoint chiral $24$-sticker \emph{oblique face-center orbits} $\mathcal{O}_{i,j}$ indexed
+by ordered pairs of distinct interior depths
+$i, j \in I_n := \{1, \dots, \lfloor n/2 \rfloor - 1\}$. Each orbit contains four stickers
+on each face and supports the full alternating group $A_{24}$ independently, giving
+\[
+  K := \frac{24!}{(4!)^6} = 3{,}246{,}670{,}537{,}110{,}000
+\]
+balanced sticker colorings per orbit. Since there are only $9 n$ slice moves and
+$6! = 720$ global color permutations, a ball of radius $D$ covers at most
+$720(D + 1)(9 n)^D$ colorings, forcing
+\[
+  \mathrm{diam}(n) \ge \bigl(C_{\mathrm{col}} - o(1)\bigr)\frac{n^2}{\log n},
+  \qquad
+  C_{\mathrm{col}} := \frac{1}{4}\log\!\left(\frac{24!}{(4!)^6}\right)
+  \approx 8.9291016040,
+\]
+or $C_{\mathrm{col},2} := C_{\mathrm{col}}/\log 2 \approx 12.8819706037$ in base~$2$.
+
+For the upper bound, Demaine et al.~\cite{DDELW11} solved clusters of $\Theta(\log n)$ rows
+in parallel via row--column commutators over each of the $K - 1$ nontrivial orbit states;
+as computed in~\cite[Table~1]{MRPD26}, their explicit constant is
+$10(K - 1)(|A_{24}| - 1) \approx 1.007196 \times 10^{40}$ in base~$2$
+($\approx 6.981349 \times 10^{39}$ in base~$e$). On May~31, 2021, Whitmore conjectured on
+OEIS A257401~\cite{WW15} that the counting lower bound is asymptotically exact:
+$\mathrm{diam}(n) \sim C_{\mathrm{col}}\,n^2/\log n$. Most recently, Mrzyglocki, Rokicki,
+Perroni-Scharf, and Demaine~\cite{MRPD26} obtained the first practical explicit leading
+constant, solving every $n \times n \times n$ cube in $(30.5 + o(1))\,n^2/\log_2 n$ slice
+moves ($\approx 21.140989\,n^2/\log n$), within a factor of
+$30.5/C_{\mathrm{col},2} \approx 2.367650$ of the lower bound, and left improving the
+leading constant open~\cite[Section~6]{MRPD26}.
+
+Reaching $C_{\mathrm{col}}$ requires overcoming two simultaneous obstructions in batched
+commutator solvers: (i)~\emph{commutator doubling}, since executing $[u_X, F L_Y F^{-1}]$
+turns every active column slice $L_j$ twice rather than once; and (ii)~\emph{binary gate
+entropy}, since any fixed schedule of $s$ elementary gates provides at most $2^s$ binary
+participation patterns per column, whereas reaching $C_{\mathrm{col}}$ demands that each
+single column move inject an entire $(1 - o(1))\log n$-nat digit across $\Theta(\log n)$
+rows simultaneously.
+
+\subsection{Main results}
+We resolve both obstructions and determine the exact leading constant of God's number in
+both the half-turn slice turn metric (STM) and the strict quarter-turn slice metric (SQTM,
+where only $90^\circ$ and $270^\circ$ slice turns are unit moves), together with the exact
+asymptotic Cayley diameter of the full $n \times n \times n$ supercube group in both
+metrics. Let $\mathrm{diam}(n)$ (\leandecl{diameter}{90}) and
+$\mathrm{diam}_{\mathrm{QT}}(n)$ (\leandecl{quarterTurnDiameter}{104}) denote the STM and
+SQTM diameters of the $n \times n \times n$ cube (solving up to face-monochromatic
+\leandecl{IsSolved}{53}), and let $\mathrm{diam}^{\mathrm{sup}}(n)$
+(\leandecl{supercubeDiameter}{129}) and $\mathrm{diam}^{\mathrm{sup}}_{\mathrm{QT}}(n)$
+(\leandecl{supercubeQTDiameter}{141}) denote the STM and SQTM supercube diameters (restoring
+every exterior sticker pointwise, \leandecl{IsSupercubeSolved}{118}).
+
+\begin{theorem}[Exact asymptotic STM diameter; \leandecl{oeis\_\allowbreak a257401}{9211}]\label{thm:stm}
+\[
+  \lim_{n \to \infty} \frac{\mathrm{diam}(n)\log n}{n^2}
+  = \frac{1}{4}\log\!\left(\frac{24!}{(4!)^6}\right).
+\]
+\end{theorem}
+
+\begin{theorem}[Exact asymptotic SQTM diameter and metric equivalence]\label{thm:sqtm}
+In the strict quarter-turn slice metric
+\textup{(}\leandecl{quarterTurnDiameter\_\allowbreak asymptotic}{9191} and
+\leandecl{quarterTurnDiameter\_\allowbreak div\_\allowbreak diameter\_\allowbreak tendsto\_\allowbreak one}{9230}\textup{)},
+\[
+  \lim_{n \to \infty} \frac{\mathrm{diam}_{\mathrm{QT}}(n)\log n}{n^2}
+  = \frac{1}{4}\log\!\left(\frac{24!}{(4!)^6}\right),
+  \qquad
+  \lim_{n \to \infty} \frac{\mathrm{diam}_{\mathrm{QT}}(n)}{\mathrm{diam}(n)} = 1.
+\]
+\end{theorem}
+
+\begin{theorem}[Exact asymptotic supercube diameter in STM and SQTM]\label{thm:sup}
+For the supercube
+\textup{(}\leandecl{supercubeDiameter\_\allowbreak asymptotic}{9254},
+\leandecl{supercubeQTDiameter\_\allowbreak asymptotic}{9285}\textup{)},
+\[
+  \lim_{n \to \infty} \frac{\mathrm{diam}^{\mathrm{sup}}(n)\log n}{n^2}
+  = \lim_{n \to \infty} \frac{\mathrm{diam}^{\mathrm{sup}}_{\mathrm{QT}}(n)\log n}{n^2}
+  = \frac{1}{4}\log\!\left(\frac{24!}{2}\right).
+\]
+\end{theorem}
+
+The asymptotic ratio $\mathrm{diam}_{\mathrm{QT}}(n)/\mathrm{diam}(n) \to 1$ contrasts with
+fixed small cubes ($14/11 \approx 1.273$ for $n = 2$ and $26/20 = 1.30$ for
+$n = 3$~\cite{RKDD14}): shrinking the move set from $9 n$ to $6 n$ replaces $\log(9 n)$ by
+$\log(6 n) = (1 + o(1))\log n$, and every column move in our telescoping stream is already
+a strict quarter-turn, while row-conjugator transitions occur only $o(m)$ times per pass.
+Restoring individual center cubies in every oblique orbit multiplies the leading constant
+by $\log(24!/2)/\log(24!/(4!)^6) \approx 1.5144743731$. Table~\ref{tab:const} compares the
+leading constants across all metrics.
+
+\begin{table}[ht]
+\centering
+\caption{Asymptotic leading constants for the worst-case diameter of the
+$n \times n \times n$ Rubik's cube (rounded to ten digits).}\label{tab:const}
+\footnotesize
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lrrr@{}}
+\toprule
+Problem and metric & Coeff.\ of $n^2/\log n$ & Coeff.\ of $n^2/\log_2 n$ & Ratio to optimal \\
+\midrule
+STM lower bound~\cite{DDELW11} & $8.9291016040$ & $12.8819706037$ & $1$ \\
+STM upper bound~\cite{DDELW11,MRPD26} & $6.981349 \times 10^{39}$ & $1.007196 \times 10^{40}$ & $7.818647 \times 10^{38}$ \\
+STM upper bound~\cite{MRPD26} & $21.1409890071$ & $30.5000000000$ & $2.3676501786$ \\
+STM exact (Theorem~\ref{thm:stm}) & $8.9291016040$ & $12.8819706037$ & $1$ \\
+SQTM exact (Theorem~\ref{thm:sqtm}) & $8.9291016040$ & $12.8819706037$ & $1$ \\
+Supercube STM/SQTM (Theorem~\ref{thm:sup}) & $13.5228955544$ & $19.5094143548$ & $1$ \\
+OBTM/OBQTM upper (Remark~\ref{rem:obtm}) & $\le 17.8582032080$ & $\le 25.7639412074$ & $\le 2$ \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Overview of the proof}
+All three theorems follow from a unified solver parametrized by a finite transitive left
+$G_0$-set $X$ ($|X| \ge 2$, basepoint $x_0 \in X$) for $G_0 := A_{24} \times A_{24}$:
+$X = \mathrm{Bal}_{24}^2$ ($|X| = K^2$) yields Theorems~\ref{thm:stm}--\ref{thm:sqtm}, and
+$X = G_0$ ($|X| = (24!/2)^2$) yields Theorem~\ref{thm:sup}. First, reflection-equivariant
+projections onto fixed cubes of sizes $k_0 \in \{2, 3\}$ and $k_1 \in \{4, 5\}$ restore all
+core and single-depth stickers in $O(n)$ quarter-turns, after which a universal six-slice
+parity law forces every residual oblique-pair permutation on
+$\mathcal{O}_{i,j} \sqcup \mathcal{O}_{j,i}$ ($i < j$ in $I_n$) into $G_0$
+(Section~\ref{sec:layer}). Second, across $b$ row depths $A$ and $m$ disjoint column depths
+$U_2$, we run $S = 12 R$ passes alternating six outer-face-conjugated column templates
+$(g_\nu, g_\nu^{-1})$ and telescoping $M = o(m)$ row-conjugator buckets per pass: each
+column turns once per pass (in $(1 + o(1)) S m$ strict quarter-turns total), stickers with
+no $U_2$ depth cancel by row telescoping, and stickers with no $A$ depth cancel between
+passes $2\nu$ and $2\nu + 1$ because parallel column slices commute across bucket
+reorderings (Section~\ref{sec:stream}). Third, taking
+$b = \lfloor S(1 - 2\varepsilon)\log m / \log |X| \rfloor$ and
+$M_0 = \lceil m^{1-\varepsilon} \rceil$ cancels $S$ from $S m / b \sim
+(\log |X|/(1 - 2\varepsilon))\,m/\log m$; pure Niklas three-cycles generate $G_0$
+(Section~\ref{sec:oblique}), and a uniform gap-independent coupled Doeblin minorization on
+$G_0 \times G_0$ controls the second moment across all $2^S$ disagreement subsets so
+Paley--Zygmund plus $L = b|X| + 1$ independent mini-batches produces a deterministic
+codebook covering all of $X^b$ (Section~\ref{sec:doeblin}). Finally, binary
+divide-and-conquer on $I_n$ to depth $\lceil 2\log(\log n)/\log 2 \rceil$ matches the
+counting lower bounds (Section~\ref{sec:main}).
+
+\section{The Cube Model and Slice-Group Algebra}\label{sec:model}
+
+For $n \in \N$, write $[n] := \{0, \dots, n - 1\}$ with $\mathrm{rev}(x) := n - 1 - x$, and
+index coordinate axes by $\Z_3 = \{0, 1, 2\}$ modulo~$3$. Set
+$\mathrm{Face} := \Z_3 \times \{\mathrm{false}, \mathrm{true}\}$ (\leandecl{Face}{37}),
+the position type $\mathrm{StickerPosition}(n) := (\Z_3 \to [n]) \times \mathrm{Face}$
+(\leandecl{StickerPosition}{41}), and the partial coloring space
+$\mathrm{Coloring}(n) := \mathrm{StickerPosition}(n) \to \mathrm{Option}(\mathrm{Face})$
+(\leandecl{Coloring}{44}). A position $s = (p, (a, \sigma))$ is \emph{exterior}
+(\leandecl{IsExterior}{109}) if $p(a) = 0$ ($\sigma = \mathrm{false}$) or $p(a) + 1 = n$
+($\sigma = \mathrm{true}$). The canonical state \leandecl{solvedColoring}{48} sends
+exterior $(p, f)$ to $\mathrm{some}(f)$ and nonexterior positions to $\mathrm{none}$; a
+coloring $\chi$ is solved (\leandecl{IsSolved}{53}) if some
+$\pi \in \mathrm{Sym}(\mathrm{Face})$ satisfies
+$\chi(s) = \pi(\mathrm{solvedColoring}(n)(s))$ for all $s$.
+
+For $a \in \Z_3$ and $\ell \in [n]$, put $u = a + 1$ and $v = a + 2$. The quarter-turn
+$Q_{a,\ell}$ (\leandecl{quarterTurn}{58}) fixes $s = (p, (a', \sigma))$ when
+$p(a) \ne \ell$, and when $p(a) = \ell$ maps $(p(u), p(v), p(a)) \mapsto
+(\mathrm{rev}(p(v)), p(u), p(a))$ and changes $(a', \sigma)$ to $(v, \sigma)$ if $a' = u$,
+to $(u, \neg\sigma)$ if $a' = v$, and to $(a', \sigma)$ if $a' = a$. A move
+$m = (a, \ell, t) \in \mathrm{Move}(n) = \Z_3 \times [n] \times [3]$ (\leandecl{Move}{72})
+acts on colorings by $\chi \mapsto \chi \circ Q_{a,\ell}^{t+1}$ (\leandecl{applyMove}{81})
+and on position maps by $g \mapsto g \circ Q_{a,\ell}^{t+1}$
+(\leandecl{applyPermMove}{113}); it is a strict quarter-turn
+(\leandecl{Move.IsQuarterTurn}{95}) when $t \in \{0, 2\}$. The minimal solving word lengths
+\leandecl{solveDistance}{85}, \leandecl{quarterTurnSolveDistance}{99},
+\leandecl{supercubeSolveDistance}{122}, and \leandecl{supercubeQTSolveDistance}{134} and
+their suprema over reachable states define $\mathrm{diam}(n)$, $\mathrm{diam}_{\mathrm{QT}}(n)$,
+$\mathrm{diam}^{\mathrm{sup}}(n)$, and $\mathrm{diam}^{\mathrm{sup}}_{\mathrm{QT}}(n)$.
+
+\begin{lemma}[Slice-group fundamentals]\label{lem:slice}
+\leavevmode
+\begin{enumerate}[label=\textup{(\arabic*)},leftmargin=2em]
+\item Every $Q_{a,\ell}$ fixes coordinate~$a$, preserves exteriority
+  \textup{(}\leandecl{isExterior\_\allowbreak quarterTurn}{389}\textup{)}, and satisfies
+  $Q_{a,\ell}^4 = \mathrm{id}$
+  \textup{(}\leandecl{quarterTurn\_\allowbreak iter\_\allowbreak four}{206}\textup{)},
+  giving a permutation \leandecl{qtPerm}{222} of $\mathrm{StickerPosition}(n)$.
+\item Parallel slices commute: $Q_{a,\ell_1} Q_{a,\ell_2} = Q_{a,\ell_2} Q_{a,\ell_1}$ for
+  all $a \in \Z_3$ and $\ell_1, \ell_2 \in [n]$
+  \textup{(}\leandecl{qtPerm\_\allowbreak comm\_\allowbreak same\_\allowbreak axis}{6844}\textup{)}.
+\item With $\mu(a, \ell, t) := Q_{a,\ell}^{t+1}$
+  \textup{(}\leandecl{movePerm}{246}\textup{)} and product homomorphism
+  $\Phi(m_1 \cdots m_k) := \mu(m_1) \cdots \mu(m_k)$
+  \textup{(}\leandecl{wordPerm}{249}\textup{)}, folding a word $W$ on $\chi$ produces
+  $\chi \circ \Phi(W)$ \textup{(}\leandecl{foldl\_\allowbreak applyMove}{280}\textup{)}.
+  Reversing $W$ with $t \mapsto 2 - t$ yields \leandecl{invWord}{306} of equal length,
+  preserving strict quarter-turns, with $\Phi(\mathrm{invWord}(W))$ equal to
+  $\Phi(W)^{-1}$
+  \textup{(}\leandecl{wordPerm\_\allowbreak invWord}{313}\textup{)}; doubling each $t = 1$
+  move yields a quarter-turn word \leandecl{wordToQT}{356} of length at most $2|W|$ with the
+  same permutation
+  \textup{(}\leandecl{wordToQT\_\allowbreak length\_\allowbreak le}{366}\textup{)}.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+For~(1), $Q_{a,\ell}^2$ applies $\mathrm{rev}$ to both $p(u)$ and $p(v)$ and negates
+$\sigma$ when $a' \in \{u, v\}$, so $Q_{a,\ell}^4 = \mathrm{id}$; exteriority is preserved
+since $p(v) = n - 1 \iff \mathrm{rev}(p(v)) = 0$ and $p(v) = 0 \iff \mathrm{rev}(p(v)) = n - 1$.
+For~(2), distinct $\ell_1, \ell_2$ have disjoint invariant activation loci
+$p(a) = \ell_r$. Part~(3) follows by induction using $(2 - t + 1) + (t + 1) = 4$.
+\end{proof}
+
+Finiteness of $\mathrm{Sym}(\mathrm{StickerPosition}(n))$ supplies a finite bound on all
+four solving distances (\leandecl{exists\_\allowbreak qt\_\allowbreak word\_\allowbreak bound}{535}),
+yielding $\mathrm{diam}(n) \le \mathrm{diam}_{\mathrm{QT}}(n)$
+(\leandecl{diameter\_\allowbreak le\_\allowbreak qt}{9162}) and
+$\mathrm{diam}^{\mathrm{sup}}(n) \le \mathrm{diam}^{\mathrm{sup}}_{\mathrm{QT}}(n)$
+(\leandecl{supercubeDiameter\_\allowbreak le\_\allowbreak supercubeQTDiameter}{497}).
+
+\section{Three-Cycle Generation and the Six-Slice Oblique Model}\label{sec:oblique}
+
+\subsection{Alternating generation and balanced orbit colorings}
+For pairwise distinct $a, b, c$ (\leandecl{IsTriple}{555}) in a finite set $\Omega$, write
+$(a\,b\,c) := (a\,b)(b\,c) \in A(\Omega)$ (\leandecl{threeCycle}{552}), sending
+$a \mapsto b \mapsto c \mapsto a$.
+
+\begin{lemma}[Single-point commutators and alternating generation]\label{lem:alt}
+Let $\Omega$ be a finite set.
+\begin{enumerate}[label=\textup{(\arabic*)},leftmargin=2em]
+\item If $\sigma, \tau \in \mathrm{Sym}(\Omega)$ have disjoint supports, then
+  $[\sigma, \tau] := \sigma\tau\sigma^{-1}\tau^{-1} = 1$
+  \textup{(}\leandecl{comm\_\allowbreak eq\_\allowbreak one\_\allowbreak of\_\allowbreak disjoint}{630}\textup{)};
+  if their supports intersect in a single point $p$, then $p, \sigma(p), \tau(p)$ are
+  distinct and $[\sigma, \tau] = (p\;\sigma(p)\;\tau(p))$
+  \textup{(}\leandecl{comm\_\allowbreak eq\_\allowbreak threeCycle\_\allowbreak of\_\allowbreak single\_\allowbreak inter}{649}\textup{)}.
+\item Every $\sigma \in A(\Omega)$ is a product of exactly $|\Omega|$ factors, each equal
+  to $1$ or a three-cycle
+  \textup{(}\leandecl{even\_\allowbreak perm\_\allowbreak threeCycle\_\allowbreak list}{919}\textup{)}.
+\item For $H \le \mathrm{Sym}(\Omega)$, the relation $x \sim_H y$ defined by $x = y$ or
+  $(x\,y\,z) \in H$ for some $z \notin \{x, y\}$
+  \textup{(}\leandecl{ThreeCycleRel}{707}\textup{)} is an equivalence relation; if
+  $x \sim_H y$ for all $x, y \in \Omega$, then $A(\Omega) \le H$
+  \textup{(}\leandecl{alt\_\allowbreak le\_\allowbreak of\_\allowbreak connected}{979}\textup{)}.
+\item If $|\Omega| \ge 5$, any two three-cycles are conjugate in $A(\Omega)$
+  \textup{(}\leandecl{exists\_\allowbreak even\_\allowbreak conj\_\allowbreak threeCycle}{988}\textup{)}.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+In~(1), $\tau$ fixes $\sigma(p) \ne p$ and $\sigma$ fixes $\tau(p) \ne p$, so direct
+evaluation gives $[\sigma, \tau] = (p\;\sigma(p)\;\tau(p))$. In~(2), induction on
+$|\mathrm{supp}(\sigma)| \le |\Omega|$ factors $\sigma$ into $2 r \le |\Omega|$
+transpositions; each adjacent pair equals a product of two elements in
+$\{1\} \cup \{\text{three-cycles}\}$ (using $(a\,b)(c\,d) = (a\,b\,c)(c\,b\,d)$ when
+disjoint), padded by $|\Omega| - 2 r$ ones. In~(3), conjugation inside $H$ checks
+transitivity and manufactures every $(x\,y\,z)$ from $(x\,y\,a), (a\,z\,c) \in H$, so~(2)
+gives $A(\Omega) \le H$. In~(4), extend $(a_0, b_0, c_0) \mapsto (a, b, c)$ to
+$\pi_0 \in \mathrm{Sym}(\Omega)$ and, if $\pi_0$ is odd, compose with a transposition on
+$\Omega \setminus \{a, b, c\}$ (of size at least~$2$).
+\end{proof}
+
+Set $\mathcal{I} := \mathrm{Face} \times [4]$ (\leandecl{ObliqueIdx}{1074}, $|\mathcal{I}| = 24$)
+and $\mathrm{Bal}_{24} := \{c : \mathcal{I} \to \mathrm{Face} : \forall f,\, |c^{-1}(f)| = 4\}$
+(\leandecl{BalancedCol}{1082}), with $c_{\mathrm{sol}}(f, q) := f$
+(\leandecl{solvedBal}{1088}) and left action $(\sigma \cdot c)(x) := c(\sigma^{-1}(x))$
+(\leandecl{permActBal}{1097}). Stabilizer counting gives
+$|\mathrm{Bal}_{24}| = 24!/(4!)^6 = K \ge 2$ (\leandecl{card\_\allowbreak balancedCol}{1165})
+and $|A(\mathcal{I})| = 24!/2$ (\leandecl{card\_\allowbreak even\_\allowbreak perm\_\allowbreak 24}{1250}),
+and adjusting any $\sigma_c$ with $\sigma_c \cdot c_{\mathrm{sol}} = c$ by a within-fiber
+transposition shows that $A(\mathcal{I})$ acts transitively on $\mathrm{Bal}_{24}$
+(\leandecl{exists\_\allowbreak even\_\allowbreak perm\_\allowbreak of\_\allowbreak balanced}{1144}).
+
+\subsection{Six-slice oblique pairs and twelve-pass generation of \texorpdfstring{$A_{24}^2$}{A24 x A24}}
+For distinct $i, j \in I_n$, the six $\mathrm{rev}$-closed layers
+$(0, i, j, n - 1 - j, n - 1 - i, n - 1)$ identify the paired chiral orbits
+$\mathcal{O}_{i,j} \sqcup \mathcal{O}_{j,i}$ with a canonical model on
+$\mathrm{StickerPosition}(6)$. For $\chi \in \{\mathrm{false}, \mathrm{true}\}$, let
+$\iota_\chi : \mathcal{I} \to \mathrm{StickerPosition}(6)$
+(\leandecl{obliqueSticker}{1296}) map $((a, \sigma), q)$ to the sticker on face
+$(a, \sigma)$ with $(a + 1, a + 2)$-pair equal to entry $q$ of
+$((1, 2), (3, 1), (4, 3), (2, 4))$ when $\sigma = \chi$ and of
+$((2, 1), (4, 2), (3, 4), (1, 3))$ when $\sigma \ne \chi$
+(\leandecl{rotPair6}{1282}). Then the disjoint union of
+$\iota_{\mathrm{false}}(\mathcal{I})$ and $\iota_{\mathrm{true}}(\mathcal{I})$ exhausts all
+$48$ exterior stickers of $\mathrm{StickerPosition}(6)$ with one coordinate in $\{1, 4\}$
+and one in $\{2, 3\}$
+(\leandecl{obliqueSticker\_\allowbreak surj\_\allowbreak depth12}{1337}). Each $Q_{a,\ell}$
+($\ell \in [6]$) induces a $4$-cycle $\widehat{Q}^\chi_{a,\ell} \in \mathrm{Sym}(\mathcal{I})$
+(\leandecl{obSlice}{1488}) of sign~$-1$ (\leandecl{obSlice\_\allowbreak sign}{1491}),
+intertwined under $a \mapsto a + 1$ by the cyclic shift
+$\rho((a, \sigma), q) := ((a + 1, \sigma), q)$
+(\leandecl{cycleIdxPerm}{1417},
+\leandecl{obSlice\_\allowbreak conj\_\allowbreak cycleIdx}{1524}).
+
+Set $\widehat{Q}_{a,\ell} := (\widehat{Q}^{\mathrm{false}}_{a,\ell},
+\widehat{Q}^{\mathrm{true}}_{a,\ell})$ (\leandecl{pairSlice}{1538}) and
+$G_0 := A(\mathcal{I}) \times A(\mathcal{I})$ (\leandecl{G0}{1550},
+\leandecl{card\_\allowbreak G0}{1557}, $|G_0| = (24!/2)^2$). Let
+$\mathcal{R} := \mathrm{Face} \to [4]$ (\leandecl{RowCode}{1577}, $|\mathcal{R}| = 4096$)
+act by the ordered six-slice row product
+$\mathbf{r}(w) := \prod_{(a, \sigma)} \widehat{Q}_{a, \ell_{\mathrm{row}}(\sigma)}^{w(a, \sigma)}$
+with $\ell_{\mathrm{row}}(\mathrm{false}) = 1$, $\ell_{\mathrm{row}}(\mathrm{true}) = 4$
+(\leandecl{rowAct}{1595}). For the six templates $\nu \in [6]$ indexing
+$(a_\nu, \lambda_\nu) \in \Z_3 \times \{\mathrm{false}, \mathrm{true}\}$
+(\leandecl{tmplSpec}{1609}, \leandecl{tmplBase}{1614}), put
+$g_\nu := \widehat{Q}_{a_\nu, 0}\widehat{Q}_{a_\nu + 1, \ell_{\mathrm{col}}(\lambda_\nu)}
+\widehat{Q}_{a_\nu, 0}^{-1}$ ($\ell_{\mathrm{col}}(\mathrm{false}) = 2$,
+$\ell_{\mathrm{col}}(\mathrm{true}) = 3$), set $\bar{g}_{2\nu} := g_\nu$ and
+$\bar{g}_{2\nu+1} := g_\nu^{-1}$ (\leandecl{passBase}{1627}),
+$\psi_q(w) := \mathbf{r}(w)\bar{g}_q\mathbf{r}(w)^{-1}$ (\leandecl{passStep}{1631}), and
+for $u : [12] \to \mathcal{R}$ define the $12$-pass cycle product
+$\Psi(u) := \psi_0(u(0)) \cdots \psi_{11}(u(11))$ (\leandecl{blockG0}{1657}).
+
+\begin{proposition}[Twelve-pass generation of $G_0$]\label{prop:gen}
+\leavevmode
+\begin{enumerate}[label=\textup{(\arabic*)},leftmargin=2em]
+\item For every $u \in \mathcal{R}^{12}$, $\Psi(u) \in G_0$, and $\Psi(0) = 1$
+  \textup{(}\leandecl{blockPair\_\allowbreak mem\_\allowbreak G0}{1650},
+  \leandecl{blockG0\_\allowbreak zero}{1660}\textup{)}.
+\item For each pass $q \in [12]$, writing $e_{q, w} \in \mathcal{R}^{12}$ for the tuple
+  equal to $w$ at $q$ and $0$ elsewhere
+  \textup{(}\leandecl{singlePassBlock}{1667}\textup{)}, there exist
+  $w_0, w_1, w_2 \in \mathcal{R}$ such that $\Psi(e_{q, w_0}) = (1, 1)$,
+  $\Psi(e_{q, w_1}) = (\tau_1, 1)$, and $\Psi(e_{q, w_2}) = (1, \tau_2)$ for three-cycles
+  $\tau_1, \tau_2 \in A(\mathcal{I})$
+  \textup{(}\leandecl{pass\_\allowbreak has\_\allowbreak pure\_\allowbreak threeCycles}{2035}\textup{)}.
+\item The image $\Sigma := \{\Psi(u) : u \in \mathcal{R}^{12}\}$ generates $G_0$
+  \textup{(}\leandecl{closure\_\allowbreak blockRange\_\allowbreak eq\_\allowbreak top}{2086}\textup{)},
+  and there exists $D_0 \ge 1$ such that $\Sigma^{D_0} = G_0$
+  \textup{(}\leandecl{exists\_\allowbreak diameter\_\allowbreak multiBlockG0}{2426}\textup{)}.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+(1) Each $\psi_q(u(q))$ has sign $(-1, -1)$, so $\Psi(u)$ has sign
+$((-1)^{12}, (-1)^{12}) = (1, 1)$; at $u = 0$, adjacent factors $g_\nu g_\nu^{-1}$ cancel.
+
+(2) One has $\Psi(e_{2\nu, w}) = [\mathbf{r}(w), g_\nu]$ and
+$\Psi(e_{2\nu+1, w}) = [\mathbf{r}(w), g_\nu]^{-1}$
+(\leandecl{blockPair\_\allowbreak singlePass}{1675}). Take $w$ supported on the single
+parallel row slice $(a_\nu + 1, \sigma_{\mathrm{row}})$ with exponent $e \in \{1, 2, 3\}$
+(\leandecl{niklas\_\allowbreak support\_\allowbreak ax0}{1737}, conjugated via $\rho^{a_\nu}$
+in \leandecl{niklas\_\allowbreak pure\_\allowbreak left}{1909} and
+\leandecl{niklas\_\allowbreak pure\_\allowbreak right}{1972}). On face $(0, \mathrm{false})$
+at $a_\nu = 0$, the supports of $\widehat{Q}_{1, \ell_{\mathrm{row}}(\sigma_{\mathrm{row}})}^e$
+and $g_\nu$ meet solely in $((0, \mathrm{false}), 0)$ or $((0, \mathrm{false}), 2)$ on
+$\mathcal{O}_{1,2}$ (and are disjoint on $\mathcal{O}_{2,1}$) when
+$\sigma_{\mathrm{row}} = \lambda_\nu$, and meet solely in $((0, \mathrm{false}), 1)$ or
+$((0, \mathrm{false}), 3)$ on $\mathcal{O}_{2,1}$ (and are disjoint on $\mathcal{O}_{1,2}$)
+when $\sigma_{\mathrm{row}} = \neg\lambda_\nu$. Lemma~\ref{lem:alt}(1) therefore yields pure
+left and pure right Niklas three-cycles (and $w_0 = 0$ gives $(1, 1)$).
+
+(3) Varying $a \in \Z_3$, $\lambda \in \{\mathrm{false}, \mathrm{true}\}$, and
+$e \in \{1, 2, 3\}$ across the pure left three-cycles in $K := \langle\Sigma\rangle$ links
+all twelve positive-side stickers $((a, \mathrm{true}), q)$ into a single $12$-cycle and
+attaches every negative-side sticker $((a, \mathrm{false}), q)$ in at most two steps, so
+$\{(\sigma, 1) : \sigma \in A(\mathcal{I})\} \subseteq K$ by Lemma~\ref{lem:alt}(3);
+similarly $\{(1, \sigma) : \sigma \in A(\mathcal{I})\} \subseteq K$, whence $K = G_0$.
+Since $1 \in \Sigma$, the chain $\{1\} = \Sigma^0 \subseteq \Sigma^1 \subseteq \cdots$
+grows strictly until $\Sigma^d = \Sigma^{d+1}$, at which point closure under right
+multiplication by $\Sigma$ (and hence by $\langle\Sigma\rangle = G_0$, as $G_0$ is finite)
+forces $\Sigma^d = G_0$; thus $D_0 = |G_0|$ suffices.
+\end{proof}
+
+\section{Functorial Layer Reduction, Slice Parity, and Lower Bounds}\label{sec:layer}
+
+A \emph{reflection-equivariant layer embedding} $\varphi : [k] \hookrightarrow [n]$
+(\leandecl{RevEmbed}{2503}) is an injection with $\varphi(\mathrm{rev}(x)) = \mathrm{rev}(\varphi(x))$
+and $\varphi(0) = 0$ (for $k > 0$). It induces an exterior-preserving sticker lift
+$\varphi_*(p, f) := (\varphi \circ p, f)$ (\leandecl{liftSticker}{2517}), a quarter-turn-preserving
+move lift $\varphi_\sharp(a, x, t) := (a, \varphi(x), t)$ (\leandecl{liftMove}{2556}), and a
+move projection $\varphi^\sharp : \mathrm{Move}(n) \to \mathrm{List}(\mathrm{Move}(k))$
+(\leandecl{projMove}{2562}) retaining only layers in $\varphi([k])$, with equivariance
+identities $\Phi(W)(\varphi_*(s)) = \varphi_*(\Phi(\varphi^\sharp(W))(s))$ and
+$\Phi(\varphi_\sharp(V))(\varphi_*(s)) = \varphi_*(\Phi(V)(s))$
+(\leandecl{wordPerm\_\allowbreak projMove}{2609},
+\leandecl{wordPerm\_\allowbreak liftMove}{2632}). Moreover, if
+$\varphi_1, \varphi_2 : [k_1] \hookrightarrow [n]$ intersect strictly along a common core
+$\iota : [k_0] \hookrightarrow [k_1]$ ($\varphi_1 \circ \iota = \varphi_2 \circ \iota$),
+any word $V$ on $[k_1]$ with $\Phi(\iota_\sharp(\iota^\sharp(V))) = 1$ lifts under
+$\varphi_{1\sharp}$ to fix $\mathrm{im}(\varphi_{2*})$ pointwise
+(\leandecl{wordPerm\_\allowbreak liftMove\_\allowbreak sibling}{2754}).
+
+Write $\delta_n(x) := \min(x, n - 1 - x)$ (\leandecl{sliceDepth}{2644}) and
+$I_n := \{d \in \N : 1 \le d < \lfloor n/2 \rfloor\}$ (\leandecl{interiorDepths}{2670}).
+
+\begin{proposition}[Linear-move core and single-depth solver]\label{prop:core}
+There exists an absolute constant $C_{\mathrm{lin}} \in \N$ such that for every $n \ge 6$
+and $W \in \mathrm{List}(\mathrm{Move}(n))$, there is a quarter-turn word $V_1$ of length
+$|V_1| \le C_{\mathrm{lin}} n$ such that $\Phi(W V_1)$ fixes every sticker with no
+coordinate depth in $I_n$ and, for each $i \in I_n$, every sticker whose $I_n$-depths all
+equal $i$
+\textup{(}\leandecl{exists\_\allowbreak core\_\allowbreak depth1\_\allowbreak qt\_\allowbreak solver}{2910}\textup{)}.
+\end{proposition}
+
+\begin{proof}
+Put $(k_0, k_1) = (2, 4)$ for even $n$ and $(3, 5)$ for odd $n$, with core embedding
+$\varphi_0 : [k_0] \hookrightarrow [n]$, single-depth embeddings
+$\varphi_1^{(i)} : [k_1] \hookrightarrow [n]$ adding $\{i, n - 1 - i\}$ for $i \in I_n$, and
+inclusion $\iota : [k_0] \hookrightarrow [k_1]$. By finiteness of
+$\mathrm{Sym}(\mathrm{StickerPosition}(k_1))$, universal constants $C_c, C_k$ invert any
+lifted $[k_0]$-word in at most $C_c$ quarter-turns
+(\leandecl{exists\_\allowbreak core\_\allowbreak lift\_\allowbreak qt\_\allowbreak bound}{2871})
+and any $\iota$-kernel word on $[k_1]$ within the $\iota$-kernel in at most $C_k$
+quarter-turns
+(\leandecl{exists\_\allowbreak kernel\_\allowbreak qt\_\allowbreak bound}{2794}). Inverting
+the core of $W$ via $\varphi_{0\sharp}$ and then sweeping $i \in I_n$ sequentially via
+$\varphi_{1\sharp}^{(i)}$ fixes all core and single-depth stickers without mutual
+interference in at most $C_c + C_k |I_n| \le (C_c + C_k) n$ quarter-turns.
+\end{proof}
+
+For distinct $i, j \in I_n$, let $\varphi_{i,j} : [6] \hookrightarrow [n]$
+(\leandecl{pairEmbed}{2737}) map $(0, 1, 2, 3, 4, 5) \mapsto
+(0, i, j, n - 1 - j, n - 1 - i, n - 1)$.
+
+\begin{lemma}[Universal slice parity and counting lower bounds]\label{lem:lower}
+\leavevmode
+\begin{enumerate}[label=\textup{(\arabic*)},leftmargin=2em]
+\item On $[6]^3$, let $\mathcal{C}$ be the $8$ corner cubies (coordinates in $\{0, 5\}$) and
+  $\mathcal{W}_1, \mathcal{W}_2$ the $24$ wing cubies of depths~$1$ and~$2$. Every
+  $Q_{a,\ell}$ ($\ell \in [6]$) satisfies
+  $\mathrm{sgn}(Q_{a,\ell}|_{\mathcal{C}})\,\mathrm{sgn}(Q_{a,\ell}|_{\mathcal{W}_1})\,
+  \mathrm{sgn}(Q_{a,\ell}|_{\mathcal{W}_2}) = -1 = \mathrm{sgn}(\widehat{Q}^\chi_{a,\ell})$
+  \textup{(}\leandecl{universal\_\allowbreak slice\_\allowbreak sign6}{3263}\textup{)}.
+  Hence whenever $\Phi(W)$ fixes all core and single-depth stickers, its restriction to
+  $\varphi_{i,j*}(\iota_{\mathrm{false}}(\mathcal{I})) \sqcup
+  \varphi_{i,j*}(\iota_{\mathrm{true}}(\mathcal{I}))$ belongs to $G_0$ for every $i < j$ in
+  $I_n$ \textup{(}\leandecl{pairPermOfWord6\_\allowbreak mem\_\allowbreak G0}{3555},
+  \leandecl{induced\_\allowbreak pair\_\allowbreak in\_\allowbreak G0}{8878}\textup{)}.
+\item With $C_{\mathrm{pair}} := 324 D_0$, any $g \in G_0$ on any distinct $i, j \in I_n$ is
+  realized by a quarter-turn word of length at most $C_{\mathrm{pair}}$ fixing all stickers
+  lacking either depth~$i$ or depth~$j$
+  \textup{(}\leandecl{exists\_\allowbreak single\_\allowbreak pair\_\allowbreak qt\_\allowbreak solver}{3974}\textup{)}.
+\item For every $n \ge 6$, letting $P_n = (\lfloor n/2 \rfloor - 1)(\lfloor n/2 \rfloor - 2)$
+  \textup{(}\leandecl{diameter\_\allowbreak card\_\allowbreak ineq}{4246} and
+  \leandecl{supercubeDiameter\_\allowbreak card\_\allowbreak ineq}{4328}\textup{)},
+  \[
+    K^{P_n} \le 720\bigl(\mathrm{diam}(n) + 1\bigr)(9 n)^{\mathrm{diam}(n)}, \qquad
+    (24!/2)^{P_n} \le \bigl(\mathrm{diam}^{\mathrm{sup}}(n) + 1\bigr)
+      (9 n)^{\mathrm{diam}^{\mathrm{sup}}(n)},
+  \]
+  whence $\liminf_{n \to \infty} \mathrm{diam}(n)\log n / n^2 \ge C_{\mathrm{col}}$ and
+  $\liminf_{n \to \infty} \mathrm{diam}^{\mathrm{sup}}(n)\log n / n^2 \ge C_{\mathrm{sup}}$
+  \textup{(}\leandecl{asymptotic\_\allowbreak lower\_\allowbreak from\_\allowbreak card}{4384}\textup{)}.
+\end{enumerate}
+\end{lemma}
+
+\begin{proof}
+(1) Outer turns $\ell \in \{0, 5\}$ act as one $4$-cycle on $\mathcal{C}$ and two disjoint
+$4$-cycles on each $\mathcal{W}_r$, giving $(-1)(+1)(+1) = -1$; inner turns $\ell \in \{1, 4\}$
+or $\{2, 3\}$ act as a single $4$-cycle on $\mathcal{W}_1$ or $\mathcal{W}_2$ alone, also
+giving $-1$. Multiplicativity of $\mathrm{sgn}$ on $\varphi_{i,j}^\sharp(W)$ forces sign
+$(+1, +1)$ once $\mathcal{C}, \mathcal{W}_1, \mathcal{W}_2$ are fixed.
+
+(2) Factor $g = \Psi(u_0) \cdots \Psi(u_{D_0 - 1})$ by Proposition~\ref{prop:gen}(3); each
+pass $\psi_q(w)$ uses at most $12 + 3 + 12 = 27$ quarter-turns
+(\leandecl{singlePairPassMoves}{3765}), cancelling outside depth~$j$ within each pass and
+outside depth~$i$ between passes $2\nu$ and $2\nu + 1$, for at most $12 \cdot 27 D_0 = 324 D_0$
+moves.
+
+(3) Concatenating single-pair words across the $P_n/2$ pairs $i < j$ in $I_n$
+(\leandecl{two\_\allowbreak mul\_\allowbreak card\_\allowbreak upperPairs}{4121}) realizes
+the direct product $G_0^{P_n/2}$ independently
+(\leandecl{direct\_\allowbreak product\_\allowbreak G0\_\allowbreak realization}{4184}),
+yielding $(24!/2)^{P_n}$ exterior permutations and $K^{P_n}$ colorings, whereas at most
+$(D + 1)(9 n)^D$ words have length at most $D$
+(\leandecl{card\_\allowbreak words\_\allowbreak le}{4107}). Taking logarithms with
+$\log(D + 1) \le D$ and $P_n \ge n^2/4 - 3 n$ gives both lower bounds.
+\end{proof}
+
+\section{Coupled Doeblin Minorization and Paley--Zygmund Covering}\label{sec:doeblin}
+
+\subsection{Uniform single-chain and coupled pair-chain Doeblin bounds}
+A kernel $K : \Omega \times \Omega \to \R$ on finite nonempty $\Omega$ is \emph{doubly
+stochastic} (\leandecl{IsDoublyStochastic}{4498}) if $K \ge 0$ and all row and column sums
+equal~$1$; it satisfies $\mathrm{HasDoeblin}(K, \alpha)$ (\leandecl{HasDoeblin}{4557},
+cf.~\cite{Doe37}) for $\alpha \in [0, 1]$ if $K(x, y) \ge (1 - \alpha)/|\Omega|$ for all
+$x, y$ (so $K \ge c > 0$ gives $\alpha = 1 - c|\Omega| < 1$,
+\leandecl{hasDoeblin\_\allowbreak of\_\allowbreak lower}{4564}). Expanding
+$(K_1(x, y) - c_1)(K_2(y, z) - c_2) \ge 0$ and summing over $y$ shows that composition
+multiplies parameters to $\alpha_1\alpha_2$
+(\leandecl{hasDoeblin\_\allowbreak comp}{4579}). Moreover, when a finite group $\Gamma$ acts
+transitively on $X$, every fiber $\{g \in \Gamma : g \cdot x_0 = y\}$ has size $|\Gamma|/|X|$
+(\leandecl{transitive\_\allowbreak fiber\_\allowbreak card}{5726}), yielding the two-sided
+pushforward estimate (\leandecl{doeblin\_\allowbreak pushforward\_\allowbreak bounds}{5747})
+\begin{equation}\label{eq:push}
+  \frac{1 - \alpha}{|X|}
+  \le \sum_{g \cdot x_0 = y} K(1, g)
+  \le \frac{1 + |X|\alpha}{|X|}.
+\end{equation}
+
+For $f : A \to \Gamma$, the uniform right-multiplication kernel
+$K_f(x, y) := |A|^{-1}|\{a : x f(a) = y\}|$ (\leandecl{rightMulKern}{4637}) is doubly
+stochastic (\leandecl{isDoublyStochastic\_\allowbreak rightMul}{4641}). Let
+$K_{\mathrm{single}}$ (\leandecl{singleBlockKern}{4705}) be the kernel of
+$\Psi : \mathcal{R}^{12} \to G_0$, and for $m : [12] \to \{\mathrm{false}, \mathrm{true}\}$
+let $K_{\mathrm{pair}}(m)$ (\leandecl{pairBlockKern}{4702}) be the kernel on $G_0 \times G_0$
+of $(u, v) \mapsto (\Psi(u), \Psi(u'))$, where $u'(q) = v(q)$ if $m(q) = \mathrm{true}$ and
+$u'(q) = u(q)$ otherwise (\leandecl{coupledBlockFn}{4699}).
+
+\begin{proposition}[Single and coupled Doeblin minorization]\label{prop:doeblin}
+With $D_0 \ge 1$ from Proposition~\ref{prop:gen}(3) and $G_{\mathrm{step}} := 97 D_0 + 48$,
+there exist $\alpha_0, \alpha_1 \in [0, 1)$ such that for every $R \in \N$
+\textup{(}\leandecl{single\_\allowbreak and\_\allowbreak coupled\_\allowbreak doeblin}{5195}\textup{)}:
+\begin{enumerate}[label=\textup{(\arabic*)},leftmargin=2em]
+\item $K_{\mathrm{single}}^R$ satisfies $\mathrm{HasDoeblin}$ on $G_0$ with parameter
+  $\alpha_0^{\lfloor R / D_0 \rfloor}$;
+\item for any $M : [R] \to [12] \to \{\mathrm{false}, \mathrm{true}\}$ with
+  $T_1 := |\{\beta \in [R] : \exists q,\, M(\beta)(q) = \mathrm{true}\}|$ active cycles,
+  $K_{\mathrm{pair}}(M(0)) \cdots K_{\mathrm{pair}}(M(R - 1))$ satisfies
+  $\mathrm{HasDoeblin}$ on $G_0 \times G_0$ with parameter
+  $\alpha_1^{\lfloor \max(T_1 - 3 D_0, 0) / G_{\mathrm{step}} \rfloor}$.
+\end{enumerate}
+\end{proposition}
+
+\begin{proof}
+Put $W_{12} := |\mathcal{R}^{12}| = 4^{72}$. By Proposition~\ref{prop:gen}(3),
+$K_{\mathrm{single}}^{D_0} \ge c_0 := W_{12}^{-D_0}$, giving $\alpha_0 := 1 - c_0 |G_0| < 1$
+and~(1) by submultiplicativity.
+
+For~(2), set $c_{\mathrm{diag}} := W_{12}^{-2 D_0}$, $c_{\mathrm{one}} := W_{12}^{-2}$,
+$c_{\mathrm{sub}} := c_{\mathrm{diag}}^2 c_{\mathrm{one}}$, and
+$c_{\mathrm{gad}} := c_{\mathrm{sub}}^{48} c_{\mathrm{diag}} > 0$. Across any $D_0$
+consecutive cycles and any $k \in G_0$, choosing $u = v$ realizing $k$ forces $u' = u$ and
+moves $(p_1, p_2) \mapsto (p_1 k, p_2 k)$ with weight at least $c_{\mathrm{diag}}$. Across
+$2 D_0 + 1$ cycles whose middle cycle is active at some $q_0$, Proposition~\ref{prop:gen}(2)
+moves $(x_1, x_2) \mapsto (x_1, x_2\gamma_0)$ with weight at least $c_{\mathrm{one}}$ for
+$\gamma_0 \in \{(1, 1), (\tau_1, 1), (1, \tau_2)\}$, so flanking by diagonal $D_0$-blocks
+for $k$ and $k^{-1}$ and applying Lemma~\ref{lem:alt}(4) ($|\mathcal{I}| = 24 \ge 5$)
+realizes $(p_1, p_2) \mapsto (p_1, p_2(\tau, 1))$ and $(p_1, p_2) \mapsto (p_1, p_2(1, \tau))$
+for \emph{every} three-cycle-or-$1$ $\tau \in A(\mathcal{I})$ with weight at least
+$c_{\mathrm{sub}}$.
+
+Now take any block containing $48$ active cycles $\beta_0 < \cdots < \beta_{47}$ with
+$\beta_0 \ge D_0$, $\beta_{s+1} - \beta_s \ge 2 D_0 + 1$, and at least $2 D_0 + 1$ trailing
+cycles, separating $48$ disjoint $(D_0, 1, D_0)$ sub-gadgets $K_s$, $48$ right-invariant gap
+kernels $G_s(x, y) = \mu_s(x^{-1} y)$, and a trailing diagonal $D_0$-block $K_{\mathrm{end}}$.
+Conditioning on deterministic gaps $g_0, \dots, g_{47} \in G_0 \times G_0$ with products
+$g^{(1)} = g_0 \cdots g_{23}$ and $g^{(2)} = g_{24} \cdots g_{47}$, for any
+$p, q \in G_0 \times G_0$ set $k_* := (p_1 g^{(1)}_1 g^{(2)}_1)^{-1} q_1$,
+$\delta_L := (p_2 g^{(1)}_2)^{-1} q_2 k_*^{-1} (g^{(2)}_2)^{-1}$, and
+$\delta_R := (p_2 g^{(1)}_2 g^{(2)}_2)^{-1} q_2 k_*^{-1}$. By Lemma~\ref{lem:alt}(2), factor
+the first component of $\delta_L$ into $24$ three-cycles-or-$1$, conjugate the $s$-th factor
+by the suffix $(g_s \cdots g_{23})_{2,1}$ in $K_s$ ($0 \le s < 24$), repeat for the second
+component of $\delta_R$ in $K_s$ ($24 \le s < 48$), and apply $k_*$ in $K_{\mathrm{end}}$;
+this reaches $q$ from $p$ with weight at least $c_{\mathrm{gad}}$ uniformly in
+$(g_0, \dots, g_{47})$, and averaging over $\prod_s \mu_s(g_s) = 1$ gives
+$\alpha_1 := 1 - c_{\mathrm{gad}}|G_0|^2 < 1$ independent of all gap lengths. Finally, at
+least $T' = \max(T_1 - 3 D_0, 0)$ active indices lie in $[D_0, R - 2 D_0 - 1]$; since
+$G_{\mathrm{step}} - 47(2 D_0 + 1) = 3 D_0 + 1$, this list packs
+$k = \lfloor T' / G_{\mathrm{step}} \rfloor$ pairwise disjoint $48$-active-cycle gadgets,
+giving parameter $\alpha_1^k$.
+\end{proof}
+
+\subsection{Amplified Paley--Zygmund product covering code}
+For $R \ge 1$ and $w : [12 R] \to \mathcal{R}$, let $\Psi_R(w) \in G_0$
+(\leandecl{streamG0}{5791}) be the product $\prod_{\beta=0}^{R-1} \Psi(q \mapsto w(12\beta + q))$.
+
+\begin{theorem}[Product covering code at the Shannon limit]\label{thm:cover}
+Let $G_0$ act transitively on a finite set $X$ with $|X| \ge 2$ and let $x_0 \in X$. For
+every $\varepsilon \in (0, 1/8)$, there exist $R \ge 1$ and $m_0 \ge 3$ such that for every
+$m \ge m_0$, setting $S := 12 R$,
+\[
+  b := \left\lfloor \frac{S(1 - 2\varepsilon)\log m}{\log |X|} \right\rfloor, \quad
+  M_0 := \bigl\lceil e^{(1 - \varepsilon)\log m} \bigr\rceil, \quad
+  L := b|X| + 1, \quad
+  M := L M_0,
+\]
+one has $b \ge 1$ and there exists $\mathcal{T} : [S] \times [M] \times [b] \to \mathcal{R}$
+such that every $y \in X^b$ admits $\sigma : [S] \to [M]$ with
+$\Psi_R(q \mapsto \mathcal{T}(q, \sigma(q), \ell)) \cdot x_0 = y_\ell$ for all $\ell \in [b]$
+\textup{(}\leandecl{exists\_\allowbreak covering\_\allowbreak table}{6613}\textup{)}.
+\end{theorem}
+
+\begin{proof}
+Since $(k + 1)\alpha^k \to 0$ for $\alpha \in [0, 1)$, choose $R \ge 4$ such that
+(i)~$1 - \alpha_0^{\lfloor R / D_0 \rfloor} \ge |X|^{-\varepsilon/2}$, and (ii)~whenever
+$r > \varepsilon S / 4$ and $r \le 12 T_1$, putting
+$k = \lfloor \max(T_1 - 3 D_0, 0) / G_{\mathrm{step}} \rfloor$ gives
+\[
+  1 + |X|^2 \alpha_1^k
+  \le \bigl(1 - \alpha_0^{\lfloor R / D_0 \rfloor}\bigr)^2
+      \exp\!\left(\frac{\log |X|}{2 S}\right)
+\]
+(as the right-hand side is $1 + \Theta(1/R)$ while $\alpha_1^k = \exp(-\Omega(\varepsilon R))$).
+For $m \ge m_0$ sufficiently large, draw $C : [S] \times [M_0] \times [b] \to \mathcal{R}$
+uniformly, fix $y \in X^b$, and let $N(C)$ count selectors $t \in [M_0]^S$ hitting $y$.
+Write $p_1(z) := \Pr_w[\Psi_R(w) \cdot x_0 = z]$ and
+$q_J(z) := \Pr_{u, v}[\Psi_R(u) \cdot x_0 = z \wedge \Psi_R(u_J) \cdot x_0 = z]$ for
+$J \subseteq [S]$, where $u_J|_J = v|_J$ and $u_J|_{J^c} = u|_{J^c}$. With
+$P := \prod_{\ell=0}^{b-1} p_1(y_\ell)$ and $\mu := \mathbb{E}[N] = M_0^S P > 0$,
+independence across $\ell$ yields
+$\mathbb{E}[N^2]/\mu^2 = \sum_{J \subseteq [S]} \Theta(J)$ with
+$\Theta(J) \le M_0^{-(S - |J|)} P^{-2} \prod_{\ell=0}^{b-1} q_J(y_\ell)$. By~\eqref{eq:push},
+Proposition~\ref{prop:doeblin}(1), and~(i), $p_1(z) \ge |X|^{-(1 + \varepsilon/2)}$ and
+$P^{-1} \le m^{S(1 - 3\varepsilon/2)}$. Across the four regimes of $J$:
+\begin{itemize}[leftmargin=1.8em]
+\item $J = \emptyset$: using $q_\emptyset \le p_1$,
+  $\Theta(\emptyset) \le M_0^{-S} P^{-1} \le m^{-\varepsilon S / 2} \le 1/4$.
+\item $1 \le |J| \le \varepsilon S / 4$: using $q_J \le p_1$,
+  $\Theta(J) \le m^{|J|(1 - \varepsilon) - \varepsilon S / 2} \le m^{-\varepsilon S / 4}
+  \le 2^{-S}/4$.
+\item $\varepsilon S / 4 < |J| < S$: at least $T_1 \ge |J|/12$ cycles meet $J$,
+  so~\eqref{eq:push} on $X \times X$, Proposition~\ref{prop:doeblin}(2), and~(ii) give
+  $q_J(z) \le p_1(z)^2 e^{(\log |X|)/(2 S)}$, whence
+  $P^{-2}\prod_\ell q_J(y_\ell) \le e^{b(\log |X|)/(2 S)} \le m^{1/2}$, while
+  $M_0^{-(S - |J|)} \le m^{-(1 - \varepsilon)} \le m^{-7/8}$; thus
+  $\Theta(J) \le m^{-3/8} \le 2^{-S}/4$.
+\item $J = [S]$: exact independence gives $q_{[S]} = p_1^2$ and $\Theta([S]) \le 1$.
+\end{itemize}
+Summing over $J \subseteq [S]$ yields $\mathbb{E}[N^2]/\mu^2 \le 3/2 \le 2$, so the
+Paley--Zygmund inequality~\cite{PZ32} gives $\Pr[N(C) = 0] \le 1 - \mu^2/\mathbb{E}[N^2] \le 1/2$.
+Drawing $L = b|X| + 1$ independent copies $(C^{(0)}, \dots, C^{(L-1)})$ reduces the
+union-bound failure probability over $X^b$ to $|X|^b 2^{-L} \le 2^{b|X|}/(2 \cdot 2^{b|X|})
+= 1/2 < 1$ (since $|X| < 2^{|X|}$), so some deterministic tuple succeeds and packs into
+$\mathcal{T}$ on $[M] \simeq [L] \times [M_0]$.
+\end{proof}
+
+\section{Telescoping Conjugation Streams and Disjoint Strips}\label{sec:stream}
+
+Let $n \ge 6$, let $A : [b] \to I_n$ be injective, and let $U_2$ be a duplicate-free list of
+$m$ column depths in $I_n \setminus A([b])$. For $c : [b] \to \mathcal{R}$, let
+$\mathbf{w}_A(c)$ (\leandecl{blockRowMoves}{6917}) concatenate the single-row quarter-turn
+words of $(A(\ell), c(\ell))$ over $\ell \in [b]$, so $|\mathbf{w}_A(c)| \le 12 b$. Given
+$q \in [12]$ with template $(a_\nu, \lambda_\nu)$ and oddness flag $\eta$, table
+$C_q : [M] \to [b] \to \mathcal{R}$, and bucket map $\beta_q : U_2 \to [M]$, define the
+pass stream $\mathcal{W}_q$ (\leandecl{buildPassStream}{6964}) by concatenating over
+$s = 0, \dots, M - 1$ the segments
+\[
+  \mathrm{invWord}(W_{s-1}) \;\Vert\; \mathbf{w}_A(C_q(s)) \;\Vert\; [F_\nu] \;\Vert\;
+  \bigl[L_{\nu,\eta}(j) : j \in U_2,\ \beta_q(j) = s\bigr] \;\Vert\; [F_\nu^{-1}]
+\]
+(with $W_{-1} = []$ and $W_s = \mathbf{w}_A(C_q(s))$) followed by
+$\mathrm{invWord}(W_{M-1})$, where $F_\nu = (a_\nu, 0, 0)$ and $L_{\nu,\eta}(j)$ is the
+strict quarter-turn on axis $a_\nu + 1$, layer $j$ or $n - 1 - j$ per $\lambda_\nu$, and
+turn $2$ (if $\eta$) or $0$ (otherwise).
+
+\begin{proposition}[Telescoping stream specification]\label{prop:stream}
+For $\mathcal{T} : [12 R] \times [M] \times [b] \to \mathcal{R}$ and
+$\sigma : U_2 \times [12 R] \to [M]$, the concatenation $\mathcal{W}$ of the $12 R$ pass
+streams consists solely of strict quarter-turns, has length
+$|\mathcal{W}| \le 12 R(m + (24 b + 2) M + 12 b)$, fixes every sticker lacking either a
+depth in $A([b])$ or a depth in $U_2$, and acts on each
+$\varphi_{A(\ell), j*}(\iota_{\mathrm{false}}(\mathcal{I})) \sqcup
+\varphi_{A(\ell), j*}(\iota_{\mathrm{true}}(\mathcal{I}))$ ($\ell \in [b]$, $j \in U_2$) as
+$\Psi_R(r \mapsto \mathcal{T}(r, \sigma(j, r), \ell)) \in G_0$
+\textup{(}\leandecl{buildPassStream\_\allowbreak spec}{7348},
+\leandecl{buildFullStream\_\allowbreak spec}{7404}\textup{)}.
+\end{proposition}
+
+\begin{proof}
+Adjacent inverse factors $\Phi(W_s)^{-1}$ cancel telescopically by
+Lemma~\ref{lem:slice}(3), so we obtain
+$\Phi(\mathcal{W}_q) = \prod_{s=0}^{M-1} \Phi(W_s) B_{q,s} \Phi(W_s)^{-1}$ with
+$B_{q,s} := \Phi([F_\nu] \Vert [L_{\nu,\eta}(j) : \beta_q(j) = s] \Vert [F_\nu^{-1}])$, and
+the disjoint buckets partition $U_2$ (contributing $m$ column moves plus at most
+$(24 b + 2) M + 12 b$ transition and outer-face moves). Every slice move preserves the
+multiset of coordinate depths (\leandecl{hasDepth\_\allowbreak wordPerm}{3727}) and fixes
+stickers missing its layer depth
+(\leandecl{wordPerm\_\allowbreak fix\_\allowbreak of\_\allowbreak no\_\allowbreak depth}{3745}).
+Thus stickers without a $U_2$-depth are fixed by every $B_{q,s}$ and hence by
+$\mathcal{W}_q$; stickers without an $A([b])$-depth are fixed by every $W_s$, so
+$\mathcal{W}_q$ acts as $F_\nu(\prod_{j \in \widetilde{U}_q} L_{\nu,\eta}(j)) F_\nu^{-1}$
+for a permutation $\widetilde{U}_q$ of $U_2$, and passes $2\nu$ and $2\nu + 1$ cancel by
+parallel column commutativity (Lemma~\ref{lem:slice}(2),
+\leandecl{colBucket\_\allowbreak perm\_\allowbreak cancel}{6867}); and on the oblique pair
+$(A(\ell), j)$ (depths in $\{0, A(\ell), j\}$), all $\ell' \ne \ell$ and $j' \ne j$ drop
+out, leaving $\psi_q(C_q(\beta_q(j))(\ell))$ in each pass.
+\end{proof}
+
+\begin{corollary}[Disjoint-strip quarter-turn solver]\label{cor:strip}
+Under Theorem~\ref{thm:cover}, for every $\delta > 0$ there exists $m_* \ge 4$ such that for
+all $n \ge 6$, disjoint $U_1, U_2 \subseteq I_n$ with $|U_1| = |U_2| = m \ge m_*$, and
+$T : U_1 \times U_2 \to X$, there is a quarter-turn word $V$ of length
+$|V| \le (1 + \delta)(\log |X|)\,m^2/\log m$ fixing all stickers outside $U_1 \times U_2$
+and realizing $g_{i,j} \in G_0$ with $g_{i,j} \cdot x_0 = T(i, j)$ on each
+$(i, j) \in U_1 \times U_2$
+\textup{(}\leandecl{disjoint\_\allowbreak strips\_\allowbreak qt\_\allowbreak solver}{7756}\textup{)}.
+\end{corollary}
+
+\begin{proof}
+Take $\delta' = \min(\delta, 1/2)$ and $\varepsilon = \min(1/10, \delta'/16)$ in
+Theorem~\ref{thm:cover}. Partition $U_1$ into $\lfloor m/b \rfloor$ blocks of size $b$
+(solved by Proposition~\ref{prop:stream} using $\mathcal{T}$) plus fewer than $b$ remainder
+rows (solved pair-by-pair via Lemma~\ref{lem:lower}(2)). For $m \ge m_*$ large,
+$(24 b + 2) M + 12 b = \widetilde{O}(m^{1-\varepsilon}) \le \varepsilon m$,
+$b \ge S(1 - 3\varepsilon)\log m / \log |X|$, and
+$C_{\mathrm{pair}} b m \le \varepsilon(\log |X|)\,m^2/\log m$, so
+$|V| \le ((1 + \varepsilon)/(1 - 3\varepsilon) + \varepsilon)(\log |X|)\,m^2/\log m
+\le (1 + \delta)(\log |X|)\,m^2/\log m$.
+\end{proof}
+
+\section{Binary Divide-and-Conquer and Proof of the Main Theorems}\label{sec:main}
+
+\begin{proposition}[Full oblique quarter-turn solver]\label{prop:full}
+Under Theorem~\ref{thm:cover}, for every $\varepsilon > 0$ there exists $N \in \N$ such that
+for all $n \ge N$ and targets $T(i, j) \in X$ ($i < j$ in $I_n$), some quarter-turn word
+$V_2$ of length $|V_2| \le (\frac{1}{8}\log |X| + \varepsilon)\,n^2/\log n$ fixes all
+stickers without two distinct depths in $I_n$ and realizes $g_{i,j} \in G_0$ with
+$g_{i,j} \cdot x_0 = T(i, j)$ on every $i < j$ in $I_n$
+\textup{(}\leandecl{full\_\allowbreak oblique\_\allowbreak qt\_\allowbreak solver}{8369}\textup{)}.
+\end{proposition}
+
+\begin{proof}
+Set $\delta = \min(1/2, 2\varepsilon / \log |X|)$ and take $m_* \ge 4$ from
+Corollary~\ref{cor:strip}. Induction on $d \in \N$ shows that any $U \subseteq I_n$ with
+$|U| \ge 2^d(2 m_*)$ and $L_{\min}(d, U) := \log(|U|/2^{2 d}) > 0$ is solved in at most
+\[
+  \frac{(1 + \delta)(\log |X|)|U|^2}{L_{\min}(d, U)}\cdot\frac{1 - 2^{-d}}{2}
+  + C_{\mathrm{pair}}\frac{|U|^2}{2^d}
+  + C_{\mathrm{pair}}\,d\,|U|
+\]
+quarter-turns: $d = 0$ applies Lemma~\ref{lem:lower}(2) to all $\binom{|U|}{2} \le |U|^2$
+pairs, and $d + 1$ splits the sorted set $U$ into two halves $U_1 < U_2$ of size
+$h = \lfloor |U|/2 \rfloor \ge m_*$ plus at most one leftover depth, combining
+Corollary~\ref{cor:strip} on $U_1 \times U_2$, at most $|U|$ single-pair words, and the
+induction hypothesis on $U_1$ and $U_2$ (using $|U|/4 \le h \le |U|/2$ so
+$\log h \ge L_{\min}(d, h) \ge L_{\min}(d + 1, U)$ and
+$\frac{1}{4} + 2\cdot\frac{1}{4}\cdot\frac{1 - 2^{-d}}{2} = \frac{1 - 2^{-(d+1)}}{2}$).
+Applying this to $U = I_n$ ($n/4 \le |I_n| \le n/2$) at depth
+$d_n := \lceil 2\log(\log n)/\log 2 \rceil$ gives $(\log n)^2 \le 2^{d_n} \le 2(\log n)^2$,
+$L_{\min}(d_n, I_n) = (1 - o(1))\log n$, and total length at most
+$(\frac{1}{8}\log |X| + \varepsilon)\,n^2/\log n$ for large $n$.
+\end{proof}
+
+\begin{proof}[Proof of Theorems~\ref{thm:stm}, \ref{thm:sqtm}, and~\ref{thm:sup}]
+Given $\varepsilon > 0$, large $n$, and any $W \in \mathrm{List}(\mathrm{Move}(n))$, choose
+$V_1$ ($|V_1| \le C_{\mathrm{lin}} n$) by Proposition~\ref{prop:core}; by
+Lemma~\ref{lem:lower}(1), $\Phi(W V_1)$ induces $g_{i,j}^{(1)} \in G_0$ on each $i < j$ in
+$I_n$. Applying Proposition~\ref{prop:full} (tolerance $\varepsilon/3$) to
+$X = \mathrm{Bal}_{24}^2$ ($|X| = K^2$, $x_0 = (c_{\mathrm{sol}}, c_{\mathrm{sol}})$,
+$T(i, j) = (g_{i,j}^{(1)})^{-1} \cdot x_0$) and to $X = G_0$ ($|X| = (24!/2)^2$, $x_0 = 1$,
+$T(i, j) = (g_{i,j}^{(1)})^{-1}$), and classifying all exterior stickers into $0$, $1$, or
+$2$ distinct depths in $I_n$
+(\leandecl{exterior\_\allowbreak sticker\_\allowbreak trichotomy}{8784}), yields
+$\mathrm{diam}_{\mathrm{QT}}(n)\log n / n^2 < C_{\mathrm{col}} + \varepsilon$ and
+$\mathrm{diam}^{\mathrm{sup}}_{\mathrm{QT}}(n)\log n / n^2 < C_{\mathrm{sup}} + \varepsilon$
+(\leandecl{quarterTurnDiameter\_\allowbreak asymptotic\_\allowbreak upper}{8927},
+\leandecl{supercubeQTDiameter\_\allowbreak asymptotic\_\allowbreak upper}{9061}). Combining
+these with $\mathrm{diam}(n) \le \mathrm{diam}_{\mathrm{QT}}(n)$,
+$\mathrm{diam}^{\mathrm{sup}}(n) \le \mathrm{diam}^{\mathrm{sup}}_{\mathrm{QT}}(n)$, and
+Lemma~\ref{lem:lower}(3) via \leandecl{tendsto\_\allowbreak of\_\allowbreak sandwich}{9172}
+proves Theorem~\ref{thm:stm}, the first limit of Theorem~\ref{thm:sqtm}, and
+Theorem~\ref{thm:sup}. Dividing the SQTM and STM limits (since $C_{\mathrm{col}} > 0$ and
+$(\log n)/n^2 \ne 0$ for $n \ge 2$) yields
+$\mathrm{diam}_{\mathrm{QT}}(n)/\mathrm{diam}(n) \to 1$.
+\end{proof}
+
+\section{Concluding Remarks and Lean 4 Formalization}\label{sec:remarks}
+
+\begin{remark}[Outer-block turn metrics and open directions]\label{rem:obtm}
+In the outer-block turn metric (OBTM, and quarter-turn OBQTM), each move rotates a prefix
+$\{0, \dots, \ell\}$ or suffix $\{\ell, \dots, n - 1\}$ of parallel layers together. Every
+interior slice turn factors as two adjacent prefix turns while the move alphabet remains
+$O(n)$, so Theorems~\ref{thm:stm}--\ref{thm:sqtm} immediately imply
+\[
+  C_{\mathrm{col}}
+  \le \liminf_{n \to \infty} \frac{\mathrm{diam}_{\mathrm{OBTM}}(n)\log n}{n^2}
+  \le \limsup_{n \to \infty} \frac{\mathrm{diam}_{\mathrm{OBQTM}}(n)\log n}{n^2}
+  \le 2 C_{\mathrm{col}}
+\]
+(with $2 C_{\mathrm{col},2} \approx 25.7639412074 < 30.5$), and similarly bound the
+OBTM/OBQTM supercube constant in $[C_{\mathrm{sup}}, 2 C_{\mathrm{sup}}]$. Pinning down the
+exact OBTM constant in $[C_{\mathrm{col}}, 2 C_{\mathrm{col}}]$, achieving
+$(1 + o(1)) C_{\mathrm{col}}\,n^2/\log n$ moves in deterministic $O(n^2)$ time (combining
+Theorem~\ref{thm:stm} with the linear runtime of~\cite{MRPD26}), and determining exact
+leading constants for higher-dimensional $n^d$ Rubik's cubes remain attractive open
+problems.
+\end{remark}
+
+The complete proof is formalized in \texttt{OeisA257401.lean} (9,348 lines, namespace
+\texttt{OeisA257401}, 335 declarations: 20 tactic-free public definitions, 5 public
+theorems, and 310 private definitions and lemmas) using only the two basic Mathlib imports
+\begin{itemize}[leftmargin=2em]
+\item \texttt{Mathlib.Analysis.SpecialFunctions.Log.Basic} and
+\item \texttt{Mathlib.GroupTheory.Perm.Sign}.
+\end{itemize}
+All five exported theorems use solely Lean's standard axioms \texttt{propext},
+\texttt{Classical.choice}, and \texttt{Quot.sound}, verified via
+\texttt{\#guard\_msgs in \#print axioms} at lines~9320--9348, with zero \texttt{sorry},
+zero decision-procedure tactics, and default heartbeat limits. Table~\ref{tab:lean} records
+the module layout.
+
+\begin{table}[ht]
+\centering
+\caption{Structure and declaration counts of \texttt{OeisA257401.lean}.}\label{tab:lean}
+\footnotesize
+\setlength{\tabcolsep}{4.2pt}
+\begin{tabular}{@{}lllr@{}}
+\toprule
+Component & Lines & Principal declarations & Decls \\
+\midrule
+Public definitions & 1--145 & \texttt{quarterTurn}, \texttt{diameter}, \texttt{quarterTurnDiameter} & 20 \\
+Sec.~\ref{sec:model}: Slice algebra & 146--549 & \texttt{quarterTurn\_iter\_four}, \texttt{wordPerm\_invWord} & 46 \\
+Sec.~\ref{sec:oblique}: $A(\Omega)$, $\mathrm{Bal}_{24}$ & 550--1279 & \texttt{alt\_le\_of\_connected}, \texttt{card\_balancedCol} & 41 \\
+Sec.~\ref{sec:oblique}: $6$-slice, $G_0$ & 1280--2500 & \texttt{obliqueSticker}, \texttt{closure\_blockRange\_eq\_top} & 69 \\
+Sec.~\ref{sec:layer}: $O(n)$, lower bd. & 2501--4495 & \texttt{RevEmbed}, \texttt{universal\_slice\_sign6} & 78 \\
+Sec.~\ref{sec:doeblin}: Doeblin, cover & 4496--6843 & \texttt{single\_and\_coupled\_doeblin}, \texttt{exists\_covering\_table} & 42 \\
+Sec.~\ref{sec:stream}: Stream, strips & 6844--8142 & \texttt{buildFullStream\_spec}, \texttt{disjoint\_strips\_qt\_solver} & 23 \\
+Sec.~\ref{sec:main}: Main theorems & 8143--9348 & \texttt{full\_oblique\_qt\_solver}, \texttt{oeis\_a257401} & 16 \\
+\midrule
+Total (25 pub, 310 priv) & 1--9348 & 5 public theorems, 20 public definitions & 335 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{thebibliography}{15}
+\raggedright
+
+\bibitem{BH92}
+L.~Babai and G.~L.~Hetyei, \emph{On the diameter of random Cayley graphs of the symmetric
+group}, Combin.\ Probab.\ Comput.\ \textbf{1} (1992), no.~3, 201--208,
+\url{https://doi.org/10.1017/S0963548300000237}.
+
+\bibitem{BS88}
+L.~Babai and \'A.~Seress, \emph{On the diameter of Cayley graphs of the symmetric group},
+J.\ Combin.\ Theory Ser.~A \textbf{49} (1988), no.~1, 175--179,
+\url{https://doi.org/10.1016/0097-3165(88)90033-7}.
+
+\bibitem{DDELW11}
+E.~D.~Demaine, M.~L.~Demaine, S.~Eisenstat, A.~Lubiw, and A.~Winslow, \emph{Algorithms for
+solving Rubik's cubes}, in Algorithms---ESA 2011, Lecture Notes in Comput.\ Sci., vol.~6942,
+Springer, Heidelberg, 2011, pp.~689--700,
+\url{https://doi.org/10.1007/978-3-642-23719-5_58} (\texttt{arXiv:1106.5736}).
+
+\bibitem{DER18}
+E.~D.~Demaine, S.~Eisenstat, and M.~Rudoy, \emph{Solving the Rubik's cube optimally is
+NP-complete}, in 35th Symposium on Theoretical Aspects of Computer Science (STACS 2018),
+LIPIcs, vol.~96, Schloss Dagstuhl, Wadern, 2018, Art.~24, 13~pp.,
+\url{https://doi.org/10.4230/LIPIcs.STACS.2018.24}.
+
+\bibitem{Doe37}
+W.~Doeblin, \emph{Sur les propri\'et\'es asymptotiques de mouvements r\'egis par certains
+types de cha\^ines simples}, Bull.\ Math.\ Soc.\ Roumaine Sci.\ \textbf{39} (1937), no.~1,
+57--115; no.~2, 3--61.
+
+\bibitem{Hir24a}
+S.~Hirata, \emph{Probabilistic estimates of the diameters of the Rubik's Cube groups},
+preprint (2024), \url{https://arxiv.org/abs/2404.07337}.
+
+\bibitem{Hir24b}
+S.~Hirata, \emph{Graph-theoretical estimates of the diameters of the Rubik's Cube groups},
+preprint (2024), \url{https://arxiv.org/abs/2407.12961}.
+
+\bibitem{MRPD26}
+J.~Mrzyglocki, T.~Rokicki, M.~Perroni-Scharf, and E.~D.~Demaine, \emph{Solving large
+Rubik's cubes within a factor of $2.37 + o(1)$ of optimal}, preprint (2026),
+\url{https://arxiv.org/abs/2611.11018}.
+
+\bibitem{PZ32}
+R.~E.~A.~C.~Paley and A.~Zygmund, \emph{On some series of functions, (3)}, Proc.\ Cambridge
+Philos.\ Soc.\ \textbf{28} (1932), no.~2, 190--205,
+\url{https://doi.org/10.1017/S0305004100010860}.
+
+\bibitem{RKDD13}
+T.~Rokicki, H.~Kociemba, M.~Davidson, and J.~Dethridge, \emph{The diameter of the Rubik's
+cube group is twenty}, SIAM J.\ Discrete Math.\ \textbf{27} (2013), no.~2, 1082--1105,
+\url{https://doi.org/10.1137/120867366}.
+
+\bibitem{RKDD14}
+T.~Rokicki, H.~Kociemba, M.~Davidson, and J.~Dethridge, \emph{The diameter of the Rubik's
+cube group is twenty}, SIAM Rev.\ \textbf{56} (2014), no.~4, 645--670,
+\url{https://doi.org/10.1137/140973499}.
+
+\bibitem{Sal21}
+D.~Salkinder, \emph{$n \times n \times n$ Rubik's cubes and God's number}, preprint (2021),
+\url{https://arxiv.org/abs/2112.08602}.
+
+\bibitem{Sin81}
+D.~Singmaster, \emph{Notes on Rubik's Magic Cube}, Enslow Publishers, Hillside, NJ, 1981.
+
+\bibitem{Woo15}
+P.~Woodward, \emph{Sequence A256573: God's number for Rubik's cube size
+$n \times n \times n$ (quarter-turn metric)}, The On-Line Encyclopedia of Integer Sequences
+(2015), \url{https://oeis.org/A256573}.
+
+\bibitem{WW15}
+P.~Woodward and B.~Whitmore, \emph{Sequence A257401: God's number for a Rubik's cube of
+size $n \times n \times n$ (using the half turn metric)}, The On-Line Encyclopedia of
+Integer Sequences (2015; conjecture by B.~Whitmore, May~31, 2021),
+\url{https://oeis.org/A257401}.
+
+\end{thebibliography}
+
+\end{document}

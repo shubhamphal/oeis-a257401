@@ -1,0 +1,167 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathlib-initiative/formalization.yaml/main/schema/formalization.schema.json
+version: "v0.4"
+
+project:
+  name: "The Exact Asymptotic Diameter of the n x n x n Rubik's Cube (OEIS A257401)"
+  description: >-
+    Complete, self-contained Lean 4 determination of the exact leading constant
+    in the asymptotic worst-case diameter (God's number) of the n x n x n
+    Rubik's cube in both the half-turn slice turn metric (STM) and the
+    quarter-turn slice metric (SQTM), together with the exact asymptotic Cayley
+    diameter of the full n x n x n supercube group in both metrics and the
+    companion AMS LaTeX paper in paper/oeis_a257401.tex. Proves that
+    diameter(n) * log(n) / n^2 and quarterTurnDiameter(n) * log(n) / n^2 both
+    converge to (1/4) * log(24! / (4!)^6) (~ 8.9291016040 in base e, or
+    ~ 12.8819706037 in base 2), so quarterTurnDiameter(n) / diameter(n) -> 1,
+    resolving Ben Whitmore's 2021 conjecture on OEIS A257401 (cf. OEIS A256573)
+    and closing to 1 + o(1) the Theta(n^2 / log n) theorem of Demaine, Demaine,
+    Eisenstat, Lubiw, and Winslow (ESA 2011) and the factor-2.37 upper bound
+    (30.5 n^2 / log_2 n) of Mrzyglocki, Rokicki, Perroni-Scharf, and Demaine
+    (arXiv:2611.11018, 2026); also proves that supercubeDiameter(n) * log(n) /
+    n^2 and supercubeQTDiameter(n) * log(n) / n^2 both converge to
+    (1/4) * log(24! / 2) (~ 13.5228955544 in base e, or ~ 19.5094143548 in
+    base 2). Formalized from first principles over only two Mathlib imports
+    using a twelve-pass balanced quarter-turn telescoping conjugation stream,
+    coupled Doeblin minorization on (A_24 x A_24)^2, an amplified Paley-Zygmund
+    product covering code, functorial reflection-equivariant O(n) layer
+    projections, and binary divide-and-conquer over interior slice depths.
+  authors:
+    - "Shubham Milind Phal"
+    - "Gemini (Google DeepMind)"
+  license: "Apache-2.0"
+  responsible_maintainers:
+    - "Shubham Milind Phal"
+
+classification:
+  arxiv: ["math.GR", "math.CO", "math.PR", "cs.DS"]
+  msc2020: ["20B25", "05C12", "60J10", "68R05", "20F05"]
+
+sources:
+  - title: "The Exact Asymptotic Diameter of the n x n x n Rubik's Cube"
+    authors:
+      - "Shubham Milind Phal"
+      - "Gemini (Google DeepMind)"
+    type: "original-proof"
+    location: "paper/oeis_a257401.tex"
+    relationship: "other"
+    note: "Original unconditional proof of the exact asymptotic diameter (1/4) log(24! / (4!)^6) * n^2 / log n of the n x n x n Rubik's cube in both STM and SQTM (hence diam_QT(n) / diam(n) -> 1) and the exact asymptotic supercube Cayley diameter (1/4) log(24! / 2) * n^2 / log n in both STM and SQTM, via twelve-pass balanced quarter-turn telescoping conjugation streams and coupled Doeblin-Paley-Zygmund product covering codes; formalized in OeisA257401.lean with AMS paper paper/oeis_a257401.{tex,pdf}."
+    license: "Apache-2.0"
+    author_endorsement: "participated"
+  - title: "OEIS A257401: God's number for a Rubik's cube of size n X n X n (using the half turn metric)"
+    authors:
+      - "Peter Woodward"
+      - "Ben Whitmore"
+    type: "website"
+    location: "https://oeis.org/A257401"
+    relationship: "background"
+    note: "Source OEIS entry A257401 (created by Peter Woodward, April 21, 2015; cf. quarter-turn sequence OEIS A256573, April 22, 2015), stating Ben Whitmore's May 31, 2021 conjecture a(n) ~ (1/4) * log(24! / 4!^6) * n^2 / log(n)."
+    license: "CC-BY-SA-4.0"
+    author_endorsement: "not-contacted"
+  - title: "Algorithms for Solving Rubik's Cubes"
+    authors:
+      - "Erik D. Demaine"
+      - "Martin L. Demaine"
+      - "Sarah Eisenstat"
+      - "Anna Lubiw"
+      - "Andrew Winslow"
+    type: "paper"
+    location: "Algorithms - ESA 2011, Lecture Notes in Computer Science 6942 (2011), 689-700"
+    relationship: "background"
+    note: "Established the Theta(n^2 / log n) asymptotic diameter of the n x n x n Rubik's cube in the slice turn metric via oblique face-center orbits and row-column commutator parallelism (arXiv:1106.5736)."
+    license: "unknown"
+    author_endorsement: "not-contacted"
+  - title: "Solving Large Rubik's Cubes within a Factor of 2.37+o(1) of Optimal"
+    authors:
+      - "Jeremy Mrzyglocki"
+      - "Tomas Rokicki"
+      - "Maxine Perroni-Scharf"
+      - "Erik D. Demaine"
+    type: "paper"
+    location: "https://arxiv.org/abs/2611.11018"
+    relationship: "background"
+    note: "Prior best explicit asymptotic upper bound (30.5 + o(1)) n^2 / log_2 n in the slice turn metric (within a factor of 2.3677 of the counting lower bound), leaving further improvement of the leading constant open."
+    license: "unknown"
+    author_endorsement: "not-contacted"
+
+status:
+  scope: >-
+    Complete, self-contained proof over two basic Mathlib imports
+    (Mathlib.Analysis.SpecialFunctions.Log.Basic and
+    Mathlib.GroupTheory.Perm.Sign) of all five exported theorems:
+    (1) oeis_a257401 proving diameter(n) * log(n) / n^2 ->
+    log(24! / (4!)^6) / 4 in the half-turn slice turn metric;
+    (2) quarterTurnDiameter_asymptotic proving the identical limit for
+    quarterTurnDiameter(n) * log(n) / n^2 in the strict quarter-turn slice
+    metric; (3) quarterTurnDiameter_div_diameter_tendsto_one proving
+    quarterTurnDiameter(n) / diameter(n) -> 1; (4) supercubeDiameter_asymptotic
+    proving supercubeDiameter(n) * log(n) / n^2 -> log(24! / 2) / 4 in STM; and
+    (5) supercubeQTDiameter_asymptotic proving supercubeQTDiameter(n) * log(n) /
+    n^2 -> log(24! / 2) / 4 in SQTM.
+  sorry_count: 0
+  sorry_in_definitions: 0
+  axioms: ["propext", "Classical.choice", "Quot.sound"]
+
+automation:
+  methods:
+    - method: "agent"
+      models: ["Gemini"]
+      framework: "Google DeepMind multi-agent proving harness"
+      tool_setup: "Gemini multi-agent system performing mathematical proof discovery, Lean 4 formalization, independent referee and comparator verification, and companion AMS LaTeX paper authoring."
+      cost:
+        wall_time: "approximately 140 minutes end-to-end"
+        spend_usd: "not tracked"
+        hardware: "cloud compute"
+      prompting_notes: "Problem sourced from Ben Whitmore's conjecture on OEIS A257401 (and Demaine et al. 2011; Mrzyglocki et al. 2026); formalized directly over two Mathlib imports without sorry, decide tactic, native_decide, heartbeat overrides, or custom axioms, and audited independently."
+  spend_usd: "not tracked"
+  notes: "Human author directed problem selection, prior-art verification, and submission review; Gemini agents discovered the twelve-pass balanced quarter-turn telescoping conjugation stream and coupled Doeblin-Paley-Zygmund product covering proof, wrote OeisA257401.lean, and prepared paper/oeis_a257401.tex."
+
+fidelity:
+  divergences: >-
+    None for the slice turn metric model of Demaine, Demaine, Eisenstat, Lubiw,
+    and Winslow (2011) and Mrzyglocki, Rokicki, Perroni-Scharf, and Demaine
+    (2026). StickerPosition n models all 6 n^2 exterior stickers on the six
+    faces of the n x n x n cube; quarterTurn rotates any single axis-orthogonal
+    layer by 90 degrees acting rigidly on both cubie coordinates and sticker
+    normals; Move n counts 90-, 180-, and 270-degree single-slice rotations as
+    one move (STM, while Move.IsQuarterTurn restricts to 90- and 270-degree
+    rotations for SQTM); IsSolved requires uniform distinct colors on all six
+    faces modulo Equiv.Perm Face (while IsSupercubeSolved requires the identity
+    permutation on all exterior stickers); and log(K) / log(n) is invariant
+    under logarithm base. As noted in Section 1.1 and Remark 8.1 of the paper,
+    single-slice metrics allow inner slices as unit moves (yielding an
+    immediate factor-2 upper bound in the outer-block turn metric OBTM/OBQTM).
+
+review:
+  status: "self-assessed"
+  reviewers:
+    - "Shubham Milind Phal"
+  notes: "Verified via the Lean 4 kernel and comparator across all five exported theorems (zero sorry, zero decide tactic or native_decide, zero maxHeartbeats overrides, strictly standard axioms propext, Classical.choice, and Quot.sound), model-fidelity verification of rigid SO(3) quarter-turn action, universal six-slice parity -1, and pure Niklas three-cycle generation of A_24 x A_24, 50-digit check of all asymptotic constants in Table 1, and programmatic declaration-level alignment check against paper/oeis_a257401.tex."
+
+alignment:
+  namespace: "OeisA257401"
+  statements:
+    - source: "Theorem 1.1 (paper/oeis_a257401.tex); exact asymptotic diameter of the n x n x n Rubik's cube in STM (OEIS A257401 conjecture)"
+      lean: "OeisA257401.oeis_a257401"
+      module: "OeisA257401"
+      status: "proved"
+      note: "Proves diameter(n) * log(n) / n^2 -> log(24! / (4!)^6) / 4 as n -> infinity."
+    - source: "Theorem 1.2 (paper/oeis_a257401.tex); exact asymptotic diameter of the n x n x n Rubik's cube in SQTM (cf. OEIS A256573)"
+      lean: "OeisA257401.quarterTurnDiameter_asymptotic"
+      module: "OeisA257401"
+      status: "proved"
+      note: "Proves quarterTurnDiameter(n) * log(n) / n^2 -> log(24! / (4!)^6) / 4 as n -> infinity."
+    - source: "Theorem 1.2 (paper/oeis_a257401.tex); asymptotic equivalence of SQTM and STM diameters"
+      lean: "OeisA257401.quarterTurnDiameter_div_diameter_tendsto_one"
+      module: "OeisA257401"
+      status: "proved"
+      note: "Proves quarterTurnDiameter(n) / diameter(n) -> 1 as n -> infinity."
+    - source: "Theorem 1.3 (paper/oeis_a257401.tex); exact asymptotic Cayley diameter of the n x n x n supercube in STM"
+      lean: "OeisA257401.supercubeDiameter_asymptotic"
+      module: "OeisA257401"
+      status: "proved"
+      note: "Proves supercubeDiameter(n) * log(n) / n^2 -> log(24! / 2) / 4 as n -> infinity."
+    - source: "Theorem 1.3 (paper/oeis_a257401.tex); exact asymptotic Cayley diameter of the n x n x n supercube in SQTM"
+      lean: "OeisA257401.supercubeQTDiameter_asymptotic"
+      module: "OeisA257401"
+      status: "proved"
+      note: "Proves supercubeQTDiameter(n) * log(n) / n^2 -> log(24! / 2) / 4 as n -> infinity."
